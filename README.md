@@ -4,10 +4,6 @@ Three TurtleBot3 robots in Gazebo drive as a team. A leader visits 5 waypoints o
 
 Built with **ROS 2 Humble**, **Gazebo** and **Python**.
 
-## Demo
-
-<!-- Drag your demo video (.mp4) into this spot while editing the README on GitHub. -->
-
 ## Features
 
 | Feature | How it works |
