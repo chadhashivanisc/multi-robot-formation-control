@@ -1,12 +1,4 @@
 #!/usr/bin/env python3
-"""
-consensus_node.py  —  CORRECTED VERSION
-----------------------------------------
-Average consensus  : Freeman et al. (2006) Proportional-Integral (PI) estimator
-                     with two coupled state variables  xi  and  zi.
-Min/Max consensus  : Dynamic version with relaxation term (+/- alpha) so the
-                     estimate can track a TIME-VARYING signal.
-"""
 
 import rclpy
 from rclpy.node import Node
@@ -23,11 +15,10 @@ class ConsensusNode(Node):
         self.ns = self.get_namespace().strip('/')
         self.get_logger().info(f'Consensus Node started for [{self.ns}]')
 
-        # ── Own position ────────────────────────────────────────────────────
+      
         self.pos = np.zeros(2)
         self.create_subscription(Odometry, 'odom', self.odom_cb, 10)
 
-        # ── Other robots' positions ─────────────────────────────────────────
         self.others = {}
         for r in ALL_ROBOTS:
             if r != self.ns:
@@ -36,7 +27,7 @@ class ConsensusNode(Node):
                     Odometry, f'/{r}/odom',
                     lambda msg, n=r: self.other_cb(msg, n), 10)
 
-        # ── Result publishers ───────────────────────────────────────────────
+  
         self.pub_avg = self.create_publisher(
             Float32, f'/{self.ns}/consensus/avg_dist', 10)
         self.pub_min = self.create_publisher(
@@ -46,10 +37,7 @@ class ConsensusNode(Node):
         self.pub_all = self.create_publisher(
             Float32MultiArray, f'/{self.ns}/consensus/all', 10)
 
-        # ── PI estimator state (Freeman et al. 2006) ────────────────────────
-        # xi  : estimate of the global average distance
-        # zi  : integral correction variable  (coupled with xi)
-        # yi_prev : measurement at previous time step (needed for zi update)
+  
         self.xi     = 0.0
         self.zi     = 0.0
         self.yi_prev = 0.0
@@ -58,17 +46,13 @@ class ConsensusNode(Node):
         self.min_est = 999.0   # initialise high so first real measurement wins
         self.max_est = 0.0     # initialise low  so first real measurement wins
 
-        # ── Consensus step size ─────────────────────────────────────────────
-        # With 2 neighbours and a complete graph  epsilon < 1/n_neighbours = 0.5
+     
         self.epsilon = 0.1
 
-        # ── Relaxation gain for dynamic min/max ─────────────────────────────
-        # alpha > 0  allows estimates to "relax" toward the current signal
-        # value when the signal changes.  Typical range: 0.02 – 0.10.
+
         self.alpha_mm = 0.05
 
-        # ── Neighbour state storage ─────────────────────────────────────────
-        # state message carries  [xi, zi, min_est, max_est]
+ 
         self.neighbor_xi      = {}
         self.neighbor_zi      = {}
         self.neighbor_min_est = {}
@@ -84,16 +68,11 @@ class ConsensusNode(Node):
                     f'/{r}/consensus/state',
                     lambda msg, n=r: self.consensus_state_cb(msg, n), 10)
 
-        # ── State publisher (for neighbours to read) ────────────────────────
         self.pub_state = self.create_publisher(
             Float32MultiArray, f'/{self.ns}/consensus/state', 10)
 
         self.create_timer(0.2, self.consensus_loop)
         self.create_timer(0.5, self.log_loop)
-
-    # ────────────────────────────────────────────────────────────────────────
-    # Callbacks
-    # ────────────────────────────────────────────────────────────────────────
 
     def odom_cb(self, msg):
         self.pos = np.array([msg.pose.pose.position.x,
@@ -111,10 +90,6 @@ class ConsensusNode(Node):
             self.neighbor_min_est[name] = msg.data[2]
             self.neighbor_max_est[name] = msg.data[3]
 
-    # ────────────────────────────────────────────────────────────────────────
-    # Helpers
-    # ────────────────────────────────────────────────────────────────────────
-
     def _compute_distances(self):
         dists = []
         for opos in self.others.values():
@@ -123,10 +98,7 @@ class ConsensusNode(Node):
                 dists.append(d)
         return dists
 
-    # ────────────────────────────────────────────────────────────────────────
-    # Main consensus loop
-    # ────────────────────────────────────────────────────────────────────────
-
+ 
     def consensus_loop(self):
         dists = self._compute_distances()
         if not dists:
@@ -136,20 +108,6 @@ class ConsensusNode(Node):
         yi = float(np.mean(dists))
 
         n_neighbors = len(self.neighbor_xi)
-
-        # ── 1. Correct PI estimator (Freeman et al. 2006) ───────────────────
-        #
-        # Two coupled discrete-time update equations:
-        #
-        #   xi(t+1) = xi(t)  +  ε · Σ_{j∈Ni} (xj(t) − xi(t))  +  zi(t)
-        #
-        #   zi(t+1) = zi(t)  +  ε · Σ_{j∈Ni} (zj(t) − zi(t))
-        #                     +  (yi(t) − yi(t−1))
-        #
-        # xi  tracks the running average estimate.
-        # zi  is the integral (PI) correction that injects the
-        #     time-derivative of the local measurement so the estimate
-        #     can follow a time-varying average.
 
         if n_neighbors > 0:
             sum_xi = sum(self.neighbor_xi.values())
@@ -173,16 +131,6 @@ class ConsensusNode(Node):
 
         # Save yi for next iteration (needed by zi update)
         self.yi_prev = yi
-
-        # ── 2. Dynamic min consensus ─────────────────────────────────────────
-        #
-        #   mi(t+1) = min( yi(t),  min_{j∈Ni} { mj(t) + α } )
-        #
-        # The  +α  relaxation term allows the estimate to RISE when the
-        # true minimum increases, so it can track a time-varying signal.
-        # Without it (static version) the estimate can never increase once
-        # it has converged to a low value.
-
         neigh_min_vals = [v for v in self.neighbor_min_est.values() if v < 900.0]
         if neigh_min_vals:
             self.min_est = float(min(
@@ -190,13 +138,6 @@ class ConsensusNode(Node):
             ))
         else:
             self.min_est = yi
-
-        # ── 3. Dynamic max consensus ─────────────────────────────────────────
-        #
-        #   Mi(t+1) = max( yi(t),  max_{j∈Ni} { Mj(t) − α } )
-        #
-        # The  −α  relaxation term allows the estimate to FALL when the
-        # true maximum decreases, enabling time-varying tracking.
 
         neigh_max_vals = [v for v in self.neighbor_max_est.values() if v > 0.0]
         if neigh_max_vals:
@@ -206,13 +147,12 @@ class ConsensusNode(Node):
         else:
             self.max_est = yi
 
-        # ── Publish state for neighbours  [xi, zi, min_est, max_est] ────────
         state_msg = Float32MultiArray()
         state_msg.data = [float(self.xi), float(self.zi),
                           float(self.min_est), float(self.max_est)]
         self.pub_state.publish(state_msg)
 
-        # ── Publish individual results ───────────────────────────────────────
+
         avg_msg = Float32()
         avg_msg.data = float(self.xi)
         self.pub_avg.publish(avg_msg)
@@ -229,7 +169,7 @@ class ConsensusNode(Node):
         all_msg.data = [float(self.xi), float(self.min_est), float(self.max_est)]
         self.pub_all.publish(all_msg)
 
-    # ────────────────────────────────────────────────────────────────────────
+
 
     def log_loop(self):
         dists = self._compute_distances()
