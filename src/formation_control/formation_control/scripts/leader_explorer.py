@@ -112,8 +112,7 @@ class LeaderExplorer(Node):
         self.tangent_mode = False
         self.subgoal = None
         self.get_logger().info(f'WP REACHED! Next: wp{self.wp_index} {self.final_goal}')
-
-    # === All your previous helper functions remain unchanged ===
+        
     def _clearance_in_direction(self, world_angle):
         if not self.laser_ranges: return 0.0
         cone = math.radians(15)
@@ -268,7 +267,6 @@ class LeaderExplorer(Node):
             self.get_logger().warn(f'OBSTACLE blocking! Going {"LEFT" if self.tangent_dir > 0 else "RIGHT"}')
 
         if self.tangent_mode:
-            # ... (your original tangent code unchanged)
             self.tangent_count += 1
             blocked_now, _, _ = self._path_to_goal_blocked()
             if not blocked_now or self.tangent_count > self.tangent_max:
