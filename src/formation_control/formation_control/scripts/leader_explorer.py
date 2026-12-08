@@ -112,7 +112,8 @@ class LeaderExplorer(Node):
         self.tangent_mode = False
         self.subgoal = None
         self.get_logger().info(f'WP REACHED! Next: wp{self.wp_index} {self.final_goal}')
-        
+
+    # Helper functions
     def _clearance_in_direction(self, world_angle):
         if not self.laser_ranges: return 0.0
         cone = math.radians(15)
@@ -225,7 +226,7 @@ class LeaderExplorer(Node):
         self.cmd_pub.publish(twist)
 
     def _get_formation_adjustment(self):
-        """Stronger formation feedback"""
+        """Adjust speed to keep the formation"""
         adjustment = np.zeros(2)
         total_error = 0.0
         count = 0
@@ -267,6 +268,7 @@ class LeaderExplorer(Node):
             self.get_logger().warn(f'OBSTACLE blocking! Going {"LEFT" if self.tangent_dir > 0 else "RIGHT"}')
 
         if self.tangent_mode:
+            # Move sideways around the obstacle
             self.tangent_count += 1
             blocked_now, _, _ = self._path_to_goal_blocked()
             if not blocked_now or self.tangent_count > self.tangent_max:
@@ -300,7 +302,7 @@ class LeaderExplorer(Node):
         min_front = self._min_front_dist()
 
         if dist_to_sub < self.subgoal_thresh or min_front < 0.25:
-            self.get_logger().info(f'Subgoal reached or blocked → rescanning')
+            self.get_logger().info(f'Subgoal reached or blocked -> rescanning')
             self.state = 'scanning'
             self.scan_count = 0
             self.scan_buffer.clear()

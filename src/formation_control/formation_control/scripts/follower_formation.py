@@ -90,7 +90,7 @@ class FollowerFormation(Node):
                     self.leader_heading_set = True
                 else:
                     # Smooth with exponential moving average
-                    # alpha=0.15 → very smooth, slow to change
+                    # alpha=0.15 -> very smooth, slow to change
                     # This prevents formation jumping on small turns
                     alpha = 0.15
                     diff  = raw_heading - self.leader_heading

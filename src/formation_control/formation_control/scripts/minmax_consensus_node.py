@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """
-minmax_consensus_node.py  —  CORRECTED VERSION
-------------------------------------------------
-Implements the DYNAMIC min/max consensus algorithm so that the estimate
-can track a TIME-VARYING signal (inter-robot distances change as robots move).
+minmax_consensus_node.py
+------------------------
+Implements the dynamic min/max consensus algorithm so that the estimate
+can track a time-varying signal (inter-robot distances change as robots move).
 
-Static version  (WRONG for time-varying signals):
+Static version  (does not track changing signals):
     mi(t+1) = min( yi(t),  min_{j∈Ni} mj(t) )
     Mi(t+1) = max( yi(t),  max_{j∈Ni} Mj(t) )
 
-Dynamic version  (CORRECT — used here):
+Dynamic version  (used here):
     mi(t+1) = min( yi(t),  min_{j∈Ni} { mj(t) + α } )
     Mi(t+1) = max( yi(t),  max_{j∈Ni} { Mj(t) − α } )
 
@@ -33,25 +33,25 @@ class MinMaxConsensusNode(Node):
         self.get_logger().info(
             f'Dynamic MinMax Consensus Node started for [{self.ns}]')
 
-        # ── Helper ───────────────────────────────────────────────────────────
+        # Helper
         def make_topic(*parts):
             non_empty = [p for p in parts if p]
             topic = '/'.join(non_empty)
             return topic if topic.startswith('/') else '/' + topic
 
-        # ── Parameters ───────────────────────────────────────────────────────
+        # Parameters
         # alpha: relaxation gain.
-        #   Too small → slow to track changes in the signal.
-        #   Too large → estimate overshoots / oscillates.
+        #   Too small -> slow to track changes in the signal.
+        #   Too large -> estimate overshoots / oscillates.
         #   Typical value: slightly larger than the maximum rate of change
         #   of the measured signal per time step.
         self.alpha = 0.05
 
-        # ── Own position ─────────────────────────────────────────────────────
+        # Own position
         self.pos = np.zeros(2)
         self.create_subscription(Odometry, 'odom', self.odom_cb, 10)
 
-        # ── Other robots' positions ──────────────────────────────────────────
+        # Other robots' positions
         self.others = {}
         for r in ALL_ROBOTS:
             if r != self.ns:
@@ -60,12 +60,12 @@ class MinMaxConsensusNode(Node):
                     Odometry, make_topic(r, 'odom'),
                     lambda msg, n=r: self.other_cb(msg, n), 10)
 
-        # ── Own estimates ────────────────────────────────────────────────────
+        # Own estimates
         # Initialise min high and max low so the first real measurement wins
         self.min_est = 999.0
         self.max_est = 0.0
 
-        # ── Neighbours' latest estimates ─────────────────────────────────────
+        # Neighbours' latest estimates
         # State message carries  [min_est, max_est]
         self.neighbor_min = {}
         self.neighbor_max = {}
@@ -77,7 +77,7 @@ class MinMaxConsensusNode(Node):
                     Float32MultiArray, make_topic(r, 'consensus', 'state'),
                     lambda msg, n=r: self.neighbor_cb(msg, n), 10)
 
-        # ── Publishers ───────────────────────────────────────────────────────
+        # Publishers
         base = make_topic(self.ns, 'consensus') if self.ns else '/consensus'
         self.pub_min      = self.create_publisher(
             Float32, make_topic(base, 'min_dist'), 10)
@@ -91,9 +91,7 @@ class MinMaxConsensusNode(Node):
         self.create_timer(0.2, self.consensus_loop)
         self.create_timer(0.5, self.log_loop)
 
-    # ────────────────────────────────────────────────────────────────────────
     # Callbacks
-    # ────────────────────────────────────────────────────────────────────────
 
     def odom_cb(self, msg):
         self.pos = np.array([msg.pose.pose.position.x,
@@ -109,9 +107,7 @@ class MinMaxConsensusNode(Node):
             self.neighbor_min[name] = msg.data[0]
             self.neighbor_max[name] = msg.data[1]
 
-    # ────────────────────────────────────────────────────────────────────────
     # Helpers
-    # ────────────────────────────────────────────────────────────────────────
 
     def _local_measurement(self):
         """yi = mean distance to other robots (time-varying signal)."""
@@ -122,16 +118,14 @@ class MinMaxConsensusNode(Node):
                 dists.append(d)
         return float(np.mean(dists)) if dists else None
 
-    # ────────────────────────────────────────────────────────────────────────
     # Main consensus loop
-    # ────────────────────────────────────────────────────────────────────────
 
     def consensus_loop(self):
         yi = self._local_measurement()
         if yi is None:
             return
 
-        # ── Dynamic MIN consensus ─────────────────────────────────────────
+        # Dynamic MIN consensus
         #
         #   mi(t+1) = min( yi(t),  min_{j∈Ni} { mj(t) + α } )
         #
@@ -148,7 +142,7 @@ class MinMaxConsensusNode(Node):
             # No neighbours heard yet — use own measurement
             self.min_est = yi
 
-        # ── Dynamic MAX consensus ─────────────────────────────────────────
+        # Dynamic MAX consensus
         #
         #   Mi(t+1) = max( yi(t),  max_{j∈Ni} { Mj(t) − α } )
         #
@@ -164,12 +158,12 @@ class MinMaxConsensusNode(Node):
         else:
             self.max_est = yi
 
-        # ── Publish state  [min_est, max_est] ─────────────────────────────
+        # Publish state  [min_est, max_est]
         state_msg = Float32MultiArray()
         state_msg.data = [float(self.min_est), float(self.max_est)]
         self.pub_state.publish(state_msg)
 
-        # ── Publish individual float results ──────────────────────────────
+        # Publish individual float results
         min_msg = Float32()
         min_msg.data = float(self.min_est)
         self.pub_min.publish(min_msg)
@@ -178,7 +172,6 @@ class MinMaxConsensusNode(Node):
         max_msg.data = float(self.max_est)
         self.pub_max.publish(max_msg)
 
-    # ────────────────────────────────────────────────────────────────────────
 
     def log_loop(self):
         yi = self._local_measurement()

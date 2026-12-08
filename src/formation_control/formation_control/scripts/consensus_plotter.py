@@ -7,7 +7,7 @@ alongside the true values computed from odometry.
 
 Run with:
   python3 consensus_plotter.py
-(No ROS2 run needed — just run directly while your other nodes are running)
+(No ROS2 run needed — just run directly while the other nodes are running)
 """
 
 import rclpy
@@ -30,7 +30,7 @@ class ConsensusPlotter(Node):
     def __init__(self):
         super().__init__('consensus_plotter')
 
-        # ── Storage: deques for rolling window ──────────────────────────────
+        # Storage: deques for rolling window
         self.avg_est  = {r: deque([0.0]*WINDOW, maxlen=WINDOW) for r in ALL_ROBOTS}
         self.min_est  = {r: deque([0.0]*WINDOW, maxlen=WINDOW) for r in ALL_ROBOTS}
         self.max_est  = {r: deque([0.0]*WINDOW, maxlen=WINDOW) for r in ALL_ROBOTS}
@@ -42,7 +42,7 @@ class ConsensusPlotter(Node):
         # Robot positions for computing true values
         self.positions = {r: np.array([0.0, 0.0]) for r in ALL_ROBOTS}
 
-        # ── Subscribe to consensus estimates ─────────────────────────────────
+        # Subscribe to consensus estimates
         for r in ALL_ROBOTS:
             self.create_subscription(
                 Float32, f'/{r}/consensus/avg_dist',
